@@ -1,0 +1,37 @@
+name: playwright
+
+project_files:
+  - .env.playwright
+  - config.playwright.yaml
+  - config.playwright-viewers.yaml
+  - docker-compose.playwright.yaml
+  - docker-compose.playwright-platform.yaml
+  - commands/web/playwright-approve
+  - commands/host/playwright-configure
+  - commands/web/playwright-install
+  - commands/web/playwright-reference
+  - commands/web/playwright-report
+  - commands/web/playwright-test
+  - commands/host/playwright-upgrade
+  - playwright/bin/run
+  - playwright/bin/version
+  - playwright/bin/url
+  - playwright/commands.md
+  - playwright/chromium-launcher
+  - playwright/configure
+  - playwright/latest
+  - playwright/trust-ddev-ca
+
+ddev_version_constraint: '>= v1.25.2'
+
+post_install_actions:
+  - |
+    #ddev-description: Make Playwright commands executable
+    chmod +x commands/host/playwright* commands/web/playwright* playwright/bin/* playwright/configure playwright/latest playwright/trust-ddev-ca
+  - |
+    #ddev-description: Configure Playwright
+    #ddev-interactive
+    ./playwright/configure --setup
+  - |
+    #ddev-description: Show the next step
+    echo "Run 'ddev restart && ddev playwright-install'."

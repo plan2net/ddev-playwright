@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+## Description: Run Playwright tests
+## Usage: playwright-test [command] [flags]
+## Example: ddev playwright-test --grep "homepage"
+## ExecRaw: true
+
+exec /mnt/ddev_config/playwright/bin/run "$@"

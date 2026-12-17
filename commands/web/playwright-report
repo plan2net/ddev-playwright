@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+## Description: Serve the latest Playwright HTML report
+## Usage: playwright-report [report arguments | --print-url]
+## ExecRaw: true
+
+if [ "${1:-}" = --print-url ]; then
+  exec /mnt/ddev_config/playwright/bin/url report
+fi
+
+exec /mnt/ddev_config/playwright/bin/run show-report "$@"

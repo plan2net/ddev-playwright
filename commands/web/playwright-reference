@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+## Description: Regenerate every Playwright reference image reached by the selected tests
+## Usage: playwright-reference [test arguments]
+## Example: ddev playwright-reference tests/visual.spec.js
+## ExecRaw: true
+
+exec /mnt/ddev_config/playwright/bin/run test "$@" --update-snapshots=all

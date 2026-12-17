@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+case "${1:-}" in
+  ui) port="${PW_UI_PORT:-3000}" ;;
+  report) port="${PW_REPORT_PORT:-9323}" ;;
+  trace) port=9325 ;;
+  *) echo "Usage: url ui|report|trace" >&2; exit 1 ;;
+esac
+
+printf '%s:%s\n' "$DDEV_PRIMARY_URL_WITHOUT_PORT" "$port"

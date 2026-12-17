@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+approot="${DDEV_APPROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+config_file="${approot}/.ddev/docker-compose.playwright-platform.yaml"
+env_file="${approot}/.ddev/.env.playwright"
+
+if [ "${1:-}" = --setup ]; then
+  shift
+  configured_version="$(sed -n 's/^PLAYWRIGHT_VERSION=//p' "$env_file")"
+  configured_test_dir="$(sed -n 's/^PW_TEST_DIR=//p' "$env_file")"
+  latest_version="$("${approot}/.ddev/playwright/latest" 2>/dev/null || true)"
+  suggested_version="${latest_version:-$configured_version}"
+  version=""
+  test_dir="${PW_TEST_DIR:-}"
+
+  if [ -t 0 ]; then
+    if [ -n "$latest_version" ]; then
+      echo "The npm registry reports Playwright ${latest_version} as latest."
+    else
+      echo "The npm registry lookup failed; using the bundled ${configured_version} fallback."
+    fi
+    read -r -p "Playwright version (${suggested_version}): " version
+  fi
+
+  version="${version:-$suggested_version}"
+  if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+    echo "Invalid Playwright version: ${version}" >&2
+    exit 1
+  fi
+
+  sed -i.bak "s/^PLAYWRIGHT_VERSION=.*/PLAYWRIGHT_VERSION=${version}/" "$env_file"
+  rm "$env_file.bak"
+  echo "Playwright version: ${version}"
+
+  if [ -z "$test_dir" ] && [ -t 0 ]; then
+    read -r -p "Playwright tests directory (${configured_test_dir}): " test_dir
+  fi
+
+  test_dir="${test_dir:-$configured_test_dir}"
+  if [ "$test_dir" != . ]; then
+    if [[ ! "$test_dir" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] || [[ "/$test_dir/" == *"/./"* ]] || [[ "/$test_dir/" == *"/../"* ]]; then
+      echo "Invalid Playwright tests directory: ${test_dir}" >&2
+      exit 1
+    fi
+  fi
+
+  sed -i.bak "s|^PW_TEST_DIR=.*|PW_TEST_DIR=${test_dir}|" "$env_file"
+  rm "$env_file.bak"
+  echo "Playwright tests directory: ${test_dir}"
+
+  target_dir="${approot}/${test_dir}"
+  if [ -e "$target_dir" ] && [ ! -d "$target_dir" ]; then
+    echo "Playwright tests path is not a directory: ${test_dir}" >&2
+    exit 1
+  fi
+
+  if [ ! -d "$target_dir" ] || [ -z "$(find "$target_dir" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+    initialize="${PLAYWRIGHT_INITIALIZE:-}"
+    if [ -z "$initialize" ] && [ -t 0 ]; then
+      read -r -p "No Playwright setup exists there. Initialize it? [Y/n] " initialize
+      initialize="${initialize:-yes}"
+    fi
+
+    case "$initialize" in
+      1|y|Y|yes|YES|Yes)
+        mkdir -p "$target_dir/tests"
+        cat > "$target_dir/package.json" <<'JSON'
+{
+  "private": true,
+  "type": "module"
+}
+JSON
+        cat > "$target_dir/playwright.config.js" <<'JS'
+import { defineConfig } from '@playwright/test'
+
+export default defineConfig({
+  testDir: './tests',
+  use: {
+    baseURL: process.env.DDEV_PRIMARY_URL,
+  },
+})
+JS
+        cat > "$target_dir/.gitignore" <<'EOF'
+node_modules/
+playwright-report/
+test-results/
+EOF
+        echo "Initialized Playwright in ${test_dir}."
+        ;;
+      ""|0|n|N|no|NO|No) ;;
+      *) echo "Invalid initialization choice: ${initialize}" >&2; exit 1 ;;
+    esac
+  fi
+fi
+
+platform="${1:-}"
+
+if [ -z "$platform" ] && [ -t 0 ]; then
+  echo "By default, the Playwright sidecar uses your machine's native architecture."
+  echo "Pinning it can match an amd64 or arm64 CI runner more closely, especially for visual tests,"
+  echo "but a non-native platform may be slower because Docker has to emulate it."
+  read -r -p "Platform [native, linux/amd64, linux/arm64] (native): " platform
+fi
+
+platform="${platform:-native}"
+
+case "$platform" in
+  native)
+    printf '#ddev-generated\nservices: {}\n' > "$config_file"
+    ;;
+  linux/amd64|linux/arm64)
+    printf '#ddev-generated\nservices:\n  playwright:\n    platform: %s\n    build:\n      platforms:\n        - %s\n' "$platform" "$platform" > "$config_file"
+    ;;
+  *)
+    echo "Unsupported platform '${platform}'. Use native, linux/amd64, or linux/arm64." >&2
+    exit 1
+    ;;
+esac
+
+echo "Playwright platform: ${platform}"

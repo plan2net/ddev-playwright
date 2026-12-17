@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+## Description: Accept screenshot differences from the previous failed run
+## Usage: playwright-approve
+## ExecRaw: true
+
+if [ "$#" -gt 0 ]; then
+  echo "Run a narrower test first; playwright-approve accepts every failed screenshot it finds." >&2
+  exit 1
+fi
+
+approot=/var/www/html
+test_dir="${PW_TEST_DIR:-tests/playwright}"
+results="${approot}/${test_dir}/test-results"
+approved=0
+
+while IFS= read -r -d '' actual; do
+  expected="${actual%-actual.png}-expected.png"
+  if [ ! -f "$expected" ]; then
+    echo "Skipping ${actual}: expected image not found."
+    continue
+  fi
+
+  matches=()
+  while IFS= read -r -d '' snapshot; do
+    cmp -s "$expected" "$snapshot" && matches+=("$snapshot")
+  done < <(find "${approot}/${test_dir}" -type f -path '*-snapshots/*.png' -print0)
+
+  if [ "${#matches[@]}" -ne 1 ]; then
+    echo "Skipping ${actual}: expected image matches ${#matches[@]} reference images."
+    continue
+  fi
+
+  cp "$actual" "${matches[0]}"
+  echo "Accepted ${matches[0]}"
+  approved=$((approved + 1))
+done < <(find "$results" -type f -name '*-actual.png' -print0 2>/dev/null)
+
+if [ "$approved" -eq 0 ]; then
+  echo "No failed screenshots were accepted." >&2
+  exit 1
+fi
+
+echo "Accepted ${approved} failed screenshot(s)."

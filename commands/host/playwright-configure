@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+## Description: Configure Playwright or choose its sidecar architecture
+## Usage: playwright-configure [--setup] [native|linux/amd64|linux/arm64]
+## HostWorkingDir: true
+
+approot="${DDEV_APPROOT:-$(pwd)}"
+exec "$approot/.ddev/playwright/configure" "$@"

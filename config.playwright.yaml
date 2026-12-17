@@ -1,0 +1,5 @@
+#ddev-generated
+web_environment:
+  - PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+  - PW_TEST_CONNECT_EXPOSE_NETWORK=*
+  - PW_TEST_CONNECT_WS_ENDPOINT=ws://playwright:3000/

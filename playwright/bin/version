@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+test_dir="/var/www/html/${PW_TEST_DIR:-tests/playwright}"
+
+if [ ! -f "${test_dir}/package.json" ]; then
+  echo "No package.json found at ${test_dir}." >&2
+  exit 1
+fi
+
+cd "$test_dir"
+
+package_version="$(node -p "require('./package.json').devDependencies?.['@playwright/test'] || 'missing'")"
+installed_version="$(node -p "require('@playwright/test/package.json').version" 2>/dev/null || echo missing)"
+
+printf 'image=%s package=%s installed=%s\n' "${PLAYWRIGHT_VERSION:-missing}" "$package_version" "$installed_version"

@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+args=()
+for arg in "$@"; do
+  if [ "$arg" = "--ci" ]; then
+    export CI=1
+  else
+    args+=("$arg")
+  fi
+done
+
+case "${args[0]:-}" in
+  test|ui|setup|prepare|doctor|clean|inspect|replay|approve|trace|show-report|show-trace|merge-reports|codegen|open|screenshot|pdf|install|install-deps|uninstall|clear-cache) ;;
+  *) args=(test "${args[@]}") ;;
+esac
+
+if [ "${args[0]}" = test ]; then
+  for i in "${!args[@]}"; do
+    if [ "${args[$i]}" = --ui ]; then
+      unset 'args[i]'
+      args=(ui "${args[@]:1}")
+      break
+    fi
+  done
+fi
+
+# Keep the toolkit's preparation, cleanup and viewer commands as the source of truth.
+if [ -f /mnt/ddev_config/playwright-toolkit.version ] && [ -f /mnt/ddev_config/commands/web/playwright ]; then
+  cd /var/www/html
+  exec env -u NO_COLOR bash /mnt/ddev_config/commands/web/playwright "${args[@]}"
+fi
+
+test_dir="/var/www/html/${PW_TEST_DIR:-tests/playwright}"
+
+if [ ! -f "${test_dir}/package.json" ]; then
+  echo "No package.json found at ${test_dir}." >&2
+  exit 1
+fi
+
+cd "$test_dir"
+
+if [ ! -x node_modules/.bin/playwright ]; then
+  echo "Playwright is not installed. Run 'ddev playwright-install'." >&2
+  exit 1
+fi
+
+expected_version="${PLAYWRIGHT_VERSION:-}"
+package_version="$(node -p "require('./package.json').devDependencies?.['@playwright/test'] || ''")"
+installed_version="$(node -p "require('@playwright/test/package.json').version")"
+
+if [ -z "$expected_version" ]; then
+  echo "PLAYWRIGHT_VERSION is not set." >&2
+  exit 1
+fi
+
+if [ "$package_version" != "$expected_version" ] || [ "$installed_version" != "$expected_version" ]; then
+  echo "Playwright version mismatch: image=${expected_version} package=${package_version:-missing} installed=${installed_version:-missing}." >&2
+  echo "Run 'ddev playwright-upgrade ${expected_version}' or update .ddev/.env.playwright." >&2
+  exit 1
+fi
+
+viewer=""
+case "${args[0]}" in
+  ui) args=(test --ui --ui-host=0.0.0.0 --ui-port="${PW_UI_PORT:-3000}" "${args[@]:1}") ;;
+  show-report)
+    viewer=report
+    port="${PW_REPORT_PORT:-9323}"
+    if [ "${#args[@]}" -eq 1 ]; then
+      args+=("${PW_REPORT_DIR:-playwright-report}")
+    fi
+    args=(show-report --host=0.0.0.0 --port="$port" "${args[@]:1}")
+    ;;
+  show-trace)
+    viewer=trace
+    port=9325
+    args=(show-trace --host=0.0.0.0 --port=9325 "${args[@]:1}")
+    ;;
+esac
+
+for arg in "${args[@]}"; do
+  if [ "$arg" = --ui ]; then
+    viewer=ui
+    port="${PW_UI_PORT:-3000}"
+  fi
+done
+if [ -n "$viewer" ]; then
+  url="$(/mnt/ddev_config/playwright/bin/url "$viewer")"
+  exec > >(sed -u "s|http://0.0.0.0:${port}|${url}|g") 2>&1
+fi
+
+exec env -u NO_COLOR ./node_modules/.bin/playwright "${args[@]}"

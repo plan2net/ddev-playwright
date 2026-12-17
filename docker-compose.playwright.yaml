@@ -1,0 +1,51 @@
+#ddev-generated
+services:
+  web:
+    environment:
+      PLAYWRIGHT_VERSION: ${PLAYWRIGHT_VERSION}
+      PW_TEST_DIR: ${PW_TEST_DIR:-tests/playwright}
+      PW_REPORT_DIR: ${PW_REPORT_DIR:-playwright-report}
+
+  playwright:
+    build:
+      context: .
+      args:
+        PLAYWRIGHT_VERSION: ${PLAYWRIGHT_VERSION}
+      dockerfile_inline: |
+        ARG PLAYWRIGHT_VERSION
+        FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+        ARG PLAYWRIGHT_VERSION
+        RUN apt-get update \
+            && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libnss3-tools \
+            && rm -rf /var/lib/apt/lists/* \
+            && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --global --no-audit --no-fund playwright@${PLAYWRIGHT_VERSION}
+        COPY playwright/chromium-launcher /usr/local/bin/playwright-chromium-launcher
+        RUN find /ms-playwright -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) \
+            -exec sh -c 'for browser; do mv "$$browser" "$$browser.bin"; install -m 0755 /usr/local/bin/playwright-chromium-launcher "$$browser"; done' sh {} +
+    container_name: ddev-${DDEV_SITENAME}-playwright
+    hostname: playwright
+    init: true
+    ipc: host
+    restart: unless-stopped
+    environment:
+      NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/ddev-root-ca.crt
+      PLAYWRIGHT_FIREFOX_POLICIES_JSON: /tmp/playwright-firefox-policies.json
+    volumes:
+      - .:/mnt/ddev_config:ro
+      - ddev-global-cache:/mnt/ddev-global-cache:ro
+    entrypoint: /bin/sh
+    command:
+      - -ec
+      - |
+        /mnt/ddev_config/playwright/trust-ddev-ca
+        exec playwright run-server --port 3000 --host 0.0.0.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "const s=require('node:net').connect(3000,'127.0.0.1',()=>s.end());s.on('error',()=>process.exit(1))"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    expose:
+      - "3000"
+volumes:
+  ddev-global-cache:
+    external: true

@@ -1,0 +1,9 @@
+#!/bin/sh
+#ddev-generated
+set -eu
+
+case "$(readlink /proc/thread-self/exe)" in
+  */qemu-*) set -- --no-zygote "$@" ;;
+esac
+
+exec "$0.bin" "$@"

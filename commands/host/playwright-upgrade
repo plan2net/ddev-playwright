@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+## Description: Show or upgrade the Playwright version
+## Usage: playwright-upgrade [version]
+## Example: ddev playwright-upgrade latest
+## HostWorkingDir: true
+
+approot="${DDEV_APPROOT:-$(pwd)}"
+env_file="${approot}/.ddev/.env.playwright"
+
+if [ ! -f "$env_file" ]; then
+  echo "Missing ${env_file}." >&2
+  exit 1
+fi
+
+# shellcheck disable=SC1090
+source "$env_file"
+version="${1:-}"
+
+if [ -z "$version" ]; then
+  exec ddev exec --service web /mnt/ddev_config/playwright/bin/version
+fi
+
+if [ "$version" = latest ]; then
+  version="$("${approot}/.ddev/playwright/latest")"
+  echo "Latest Playwright version: ${version}"
+fi
+
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+  echo "Invalid Playwright version: ${version#v}" >&2
+  exit 1
+fi
+
+if [ "$version" = "$PLAYWRIGHT_VERSION" ]; then
+  echo "Playwright already uses ${version}."
+  exit 0
+fi
+
+sed -i.bak "s/^PLAYWRIGHT_VERSION=.*/PLAYWRIGHT_VERSION=${version}/" "$env_file"
+rm "$env_file.bak"
+ddev restart
+ddev playwright-install
+
+echo "Playwright changed to ${version}."

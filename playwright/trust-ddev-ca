@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+#ddev-generated
+set -euo pipefail
+
+ca=""
+for _ in $(seq 1 60); do
+  for candidate in /usr/local/lib/ddev/mkcert/rootCA.pem /mnt/ddev-global-cache/mkcert/rootCA.pem; do
+    if [ -s "$candidate" ] && grep -q 'END CERTIFICATE' "$candidate" 2>/dev/null; then
+      ca="$candidate"
+      break 2
+    fi
+  done
+  sleep 0.5
+done
+
+if [ -z "$ca" ]; then
+  echo "DDEV mkcert root CA not found." >&2
+  exit 1
+fi
+
+installed_ca=/usr/local/share/ca-certificates/ddev-root-ca.crt
+nssdb="${HOME}/.pki/nssdb"
+firefox_policy="${PLAYWRIGHT_FIREFOX_POLICIES_JSON:-/tmp/playwright-firefox-policies.json}"
+
+install -m 0644 "$ca" "$installed_ca"
+update-ca-certificates >/dev/null
+
+mkdir -p "$nssdb"
+if ! certutil -d "sql:${nssdb}" -L >/dev/null 2>&1; then
+  certutil -d "sql:${nssdb}" -N --empty-password
+fi
+certutil -d "sql:${nssdb}" -D -n ddev-root-ca >/dev/null 2>&1 || true
+certutil -d "sql:${nssdb}" -A -t 'C,,' -n ddev-root-ca -i "$installed_ca"
+
+cat > "$firefox_policy" <<EOF
+{
+  "policies": {
+    "Certificates": {
+      "Install": ["$installed_ca"]
+    }
+  }
+}
+EOF
